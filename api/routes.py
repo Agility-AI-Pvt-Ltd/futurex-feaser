@@ -315,10 +315,12 @@ async def _handle_feasibility_chat(
     conv_id = None
     is_vague = False
 
-    async for event_str in _handle_feasibility_chat_stream(input_data, background_tasks, db):
+    async for event_str in _handle_feasibility_chat_stream(input_data, background_tasks):
         if event_str.startswith("data: "):
             try:
                 event = json.loads(event_str[6:])
+                if event["type"] == "error":
+                    raise HTTPException(status_code=502, detail=event["message"])
                 if event["type"] == "final":
                     result_analysis = event.get("analysis")
                     result_engagement = event.get("engagement_question")
@@ -326,7 +328,7 @@ async def _handle_feasibility_chat(
                     is_vague = event.get("is_vague", False)
                 elif event["type"] == "node" and event.get("node") == "vague_idea_response":
                     is_vague = True
-            except Exception:
+            except json.JSONDecodeError:
                 continue
 
     return FeasibilityChatResponse(
@@ -427,8 +429,8 @@ async def _handle_feasibility_chat_stream(
             async for event in langgraph_app.astream(initial_state, stream_mode="updates"):
                 await stream_queue.put({"type": "node_event", "event": event})
         except Exception as e:
-            logging.exception("Error in LangGraph streaming")
-            await stream_queue.put({"type": "error", "message": str(e)})
+            logging.exception("Feasibility graph failed conversation_id=%s", conv_id)
+            await stream_queue.put({"type": "error", "message": "Idea Lab could not finish the analysis. Please retry.", "conversation_id": conv_id})
         finally:
             await stream_queue.put({"type": "end"})
 
@@ -440,9 +442,8 @@ async def _handle_feasibility_chat_stream(
         if item["type"] == "end":
             break
         if item["type"] == "error":
-            msg = "Error: " + str(item.get("message", "Unknown error"))
-            yield f"data: {json.dumps({'type': 'log', 'message': msg})}\n\n"
-            break
+            yield f"data: {json.dumps(item)}\n\n"
+            return
         if item["type"] == "log":
             yield f"data: {json.dumps(item)}\n\n"
         if item["type"] == "scrape_url":

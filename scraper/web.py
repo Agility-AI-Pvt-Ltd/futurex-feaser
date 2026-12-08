@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from ddgs import DDGS
+from scraper.search import search_web
 from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
 from core.config import settings
 from core.logging import configure_logging, get_logger, log_event, log_exception
@@ -52,6 +52,7 @@ def _safe_get_result_html(result: Any) -> str:
 
 class ScrapeRunLogger:
     def __init__(self, conversation_id: str, idea: str, on_log=None, on_scrape_event=None):
+        self.conversation_id = conversation_id
         log_dir = Path(settings.scrape_run_log_dir)
         log_dir.mkdir(parents=True, exist_ok=True)
         full_log_dir = Path(settings.scraped_logx_dir)
@@ -138,9 +139,7 @@ def ddgs_url_scrapper(query, run_logger: ScrapeRunLogger | None = None):
     if run_logger:
         run_logger.section(f"DDGS QUERY: {query}")
 
-    with DDGS() as ddgs:
-        # Enforce in-en region so we get Indian/English market results
-        results = list(ddgs.text(query, region="in-en" , max_results=10))
+    results = search_web(query, run_logger.conversation_id if run_logger else "unknown")
 
     urls = []
     for item in results:
