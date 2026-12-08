@@ -355,10 +355,11 @@ async def web_research_node(state: AgentState) -> dict:
         print(f"  [Search] Total unique URLs to crawl: {len(all_urls)}")
 
         if not all_urls:
+            logger.warning("Research has no usable sources conversation_id=%s queries=%d", conversation_id, len(queries) + 1)
             run_logger.section("FINAL_AGGREGATED_SEARCH_RESULTS")
             run_logger.write("No relevant data found on the web.")
             run_logger.section("SCRAPE RUN END")
-            return {"search_results": "No relevant data found on the web."}
+            return {"search_results": "No external sources were retrieved. Identify assumptions explicitly and avoid unsupported market figures or competitor claims."}
 
         seed_texts = [
             idea,
